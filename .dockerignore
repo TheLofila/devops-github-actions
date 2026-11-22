@@ -1,0 +1,5 @@
+.git
+.github
+.env
+lab-artifacts
+__pycache__

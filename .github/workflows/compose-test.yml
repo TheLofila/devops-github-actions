@@ -1,0 +1,113 @@
+name: Docker Compose Deployment Test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy-and-test:
+    runs-on: [self-hosted, Windows, X64]
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: powershell
+    env:
+      COMPOSE_PROJECT_NAME: devops-lab-${{ github.run_id }}-${{ github.run_attempt }}
+      DB_NAME: devops_lab
+      APP_PORT: '18088'
+
+    steps:
+      - name: Checkout the repository
+        id: checkout
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+
+      - name: Create .env from GitHub Secrets
+        id: configuration
+        env:
+          DB_USER: ${{ secrets.DB_USER }}
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+        run: |
+          if ($env:DB_USER -cnotmatch '\A[a-z_][a-z0-9_]{0,30}\z') {
+              throw 'Set DB_USER to a lowercase PostgreSQL user name such as lab_user.'
+          }
+          if ($env:DB_PASSWORD -cnotmatch '\A[A-Za-z0-9_-]{20,128}\z') {
+              throw 'Set DB_PASSWORD to a lab password of 20 to 128 letters, digits, underscores or hyphens.'
+          }
+          $publicConfig = @(
+              "DB_HOST=db"
+              "DB_NAME=$env:DB_NAME"
+              "APP_PORT=$env:APP_PORT"
+              "COMPOSE_PROJECT_NAME=$env:COMPOSE_PROJECT_NAME"
+          )
+          New-Item -ItemType Directory -Path lab-artifacts -Force | Out-Null
+          $publicConfig + 'DB_USER=***' + 'DB_PASSWORD=***' |
+              Set-Content -LiteralPath lab-artifacts/.env -Encoding ascii
+          $publicConfig + "DB_USER=$env:DB_USER" + "DB_PASSWORD=$env:DB_PASSWORD" |
+              Set-Content -LiteralPath .env -Encoding ascii
+          Write-Output 'Created .env for Docker Compose and a masked copy for the artifact.'
+
+      - name: Start Docker Compose and verify container status
+        run: |
+          docker compose up -d --build --wait --wait-timeout 120
+          if ($LASTEXITCODE -ne 0) { throw 'Docker Compose failed to start the stack.' }
+          docker compose ps
+          if ($LASTEXITCODE -ne 0) { throw 'Could not read container status.' }
+
+      - name: Compare PostgreSQL with the web interface
+        run: |
+          $report = 'lab-artifacts/test-report.txt'
+          "Run at $(Get-Date -Format o)" | Set-Content -Path $report -Encoding utf8
+          try {
+              & ./scripts/verify.ps1 -Port $env:APP_PORT | ForEach-Object {
+                  Add-Content -LiteralPath $report -Value $_ -Encoding utf8
+                  Write-Output $_
+              }
+          } catch {
+              'FAIL: Application verification did not complete.' |
+                  Out-File -FilePath $report -Encoding utf8 -Append
+              throw
+          }
+
+      - name: Save container logs and status
+        if: always() && steps.configuration.outcome == 'success'
+        env:
+          DB_USER: ${{ secrets.DB_USER }}
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+        run: |
+          $logs = docker compose logs --no-color
+          $logsExitCode = $LASTEXITCODE
+          $status = docker compose ps --all
+          $statusExitCode = $LASTEXITCODE
+          $logs | ForEach-Object {
+              $_.Replace($env:DB_PASSWORD, '***').Replace($env:DB_USER, '***')
+          } | Out-File -FilePath lab-artifacts/compose-logs.txt -Encoding utf8
+          $status | Out-File -FilePath lab-artifacts/compose-status.txt -Encoding utf8
+          if ($logsExitCode -ne 0 -or $statusExitCode -ne 0) {
+              throw 'Could not collect all Docker Compose diagnostics.'
+          }
+
+      - name: Stop the containers and remove the temporary .env
+        if: always() && steps.checkout.outcome == 'success'
+        run: |
+          if (Test-Path -LiteralPath .env) {
+              try {
+                  docker compose down --volumes --remove-orphans
+                  if ($LASTEXITCODE -ne 0) { throw 'Docker Compose cleanup failed.' }
+              } finally {
+                  Remove-Item -LiteralPath .env -Force
+              }
+          }
+
+      - name: Upload deployment artifacts
+        if: always() && steps.configuration.outcome == 'success'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: deployment-artifacts
+          path: lab-artifacts/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14
