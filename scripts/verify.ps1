@@ -12,12 +12,12 @@ if ($health.status -cne 'ok' -or $health.database -cne 'connected') {
 }
 Write-Output 'PASS: Web application is healthy and connected to PostgreSQL.'
 
-$sql = 'SELECT json_agg(items ORDER BY id) FROM items'
-$dbJson = docker compose exec -T db psql -h 127.0.0.1 -Atq -v ON_ERROR_STOP=1 -c $sql
+$sql = "SELECT json_build_object('items', COALESCE(json_agg(items ORDER BY id), '[]'::json)) FROM items"
+$dbJson = (docker compose exec -T db psql -h 127.0.0.1 -Atq -v ON_ERROR_STOP=1 -c $sql) -join "`n"
 if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($dbJson)) {
     throw 'Could not read the sample rows directly from PostgreSQL.'
 }
-$dbRows = @(ConvertFrom-Json -InputObject $dbJson)
+$dbRows = (ConvertFrom-Json -InputObject $dbJson).items
 
 $response = Invoke-WebRequest -UseBasicParsing -Uri "$baseUrl/" -TimeoutSec 10
 $html = [xml]$response.Content
