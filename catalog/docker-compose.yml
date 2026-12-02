@@ -1,8 +1,8 @@
-name: romanov-practice03
+name: thelofila-romanov-practice03
 
 services:
   app:
-    image: romanov-catalog-app:practice03
+    image: romanov-catalog-app:thelofila-practice03
     build:
       context: .
       dockerfile: backend/Dockerfile

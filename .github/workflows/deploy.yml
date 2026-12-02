@@ -14,15 +14,15 @@ concurrency:
 
 jobs:
   deploy-and-test:
-    if: github.ref == 'refs/heads/main'
-    runs-on: [self-hosted, Windows, X64]
+    if: github.repository == 'TheLofila/devops-github-actions' && github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, Windows, X64, romanov-practice03]
     timeout-minutes: 20
     defaults:
       run:
         shell: cmd
         working-directory: catalog
     env:
-      COMPOSE_PROJECT_NAME: romanov-practice03
+      COMPOSE_PROJECT_NAME: thelofila-romanov-practice03
     steps:
       - name: Checkout trusted branch
         id: checkout
