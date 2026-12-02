@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Каталог оборудования — Романов Н. И.</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <main class="workspace">
+    <header class="page-header">
+      <a class="brand" href="/" aria-label="Каталог, главная">К<span>•</span></a>
+      <div class="student">Романов Н. И.<span>БСБО-25-25 · Практическая работа № 2</span></div>
+      <a class="api-link" href="/api/items" target="_blank" rel="noopener">JSON API ↗</a>
+    </header>
+
+    <section class="intro" aria-labelledby="page-title">
+      <p class="eyebrow">УЧЕБНЫЙ ПРОЕКТ / DOCKER COMPOSE</p>
+      <h1 id="page-title">Каталог<br>оборудования<span>.</span></h1>
+      <p class="description">Техника для рабочего места. Записи хранятся в PostgreSQL и загружаются через приложение на Go.</p>
+      <div class="tags"><span>Go</span><span>PostgreSQL 16</span><span>Docker</span></div>
+    </section>
+
+    <section class="catalog" aria-labelledby="catalog-title">
+      <div class="catalog-heading">
+        <h2 id="catalog-title">Оборудование <span id="total">—</span></h2>
+        <button id="reload" type="button">↻ Обновить</button>
+      </div>
+      <label class="search-label" for="search">Поиск по названию</label>
+      <input id="search" type="search" placeholder="Например, монитор" autocomplete="off">
+      <p id="status" role="status" aria-live="polite">Загружаем каталог…</p>
+      <div id="cards" class="cards"></div>
+      <p id="empty" hidden>По вашему запросу ничего не найдено.</p>
+    </section>
+
+    <footer><span>Источник данных: PostgreSQL → Go API → браузер</span><span>Практика 02 / 2026</span></footer>
+  </main>
+  <template id="card-template">
+    <article class="card">
+      <div class="card-top"><span class="item-number"></span><span class="item-type">ОБОРУДОВАНИЕ</span></div>
+      <h3></h3><p>Запись в каталоге PostgreSQL</p>
+    </article>
+  </template>
+</body>
+</html>

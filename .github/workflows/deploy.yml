@@ -1,0 +1,109 @@
+name: Romanov Catalog Deployment
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: romanov-practice03-deployment
+  cancel-in-progress: false
+
+jobs:
+  deploy-and-test:
+    if: github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, Windows, X64]
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: powershell
+        working-directory: catalog
+    env:
+      ARTIFACT_DIR: ${{ runner.temp }}/romanov-deployment-${{ github.run_id }}-${{ github.run_attempt }}
+      COMPOSE_PROJECT_NAME: romanov-practice03
+    steps:
+      - name: Checkout trusted branch
+        id: checkout
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+
+      - name: Generate deployment environment from GitHub Secrets
+        id: configure
+        env:
+          DB_HOST: ${{ secrets.DB_HOST }}
+          DB_PORT: ${{ secrets.DB_PORT }}
+          DB_NAME: ${{ secrets.DB_NAME }}
+          DB_USER: ${{ secrets.DB_USER }}
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+          APP_PORT: ${{ secrets.APP_PORT }}
+        run: node scripts/practice03.cjs configure
+
+      - name: Validate, build and start Docker Compose
+        id: deploy
+        run: node scripts/practice03.cjs deploy
+
+      - name: Verify container health and compare SQL, API and browser cards
+        id: verify
+        run: node scripts/practice03.cjs verify
+
+      - name: Collect redacted Docker logs and snapshots
+        id: diagnostics
+        if: always() && steps.configure.outcome == 'success'
+        run: node scripts/practice03.cjs diagnostics
+
+      - name: Remove the deployment environment file
+        if: always() && steps.checkout.outcome == 'success'
+        run: |
+          if (Test-Path -LiteralPath .env) {
+            Remove-Item -LiteralPath .env -Force -ErrorAction Stop
+          }
+
+      - name: Publish deployment evidence
+        id: artifact
+        if: always() && steps.checkout.outcome == 'success'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: romanov-deployment-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ env.ARTIFACT_DIR }}/.env.sanitized
+            ${{ env.ARTIFACT_DIR }}/test-report.md
+            ${{ env.ARTIFACT_DIR }}/deployment-logs.txt
+            ${{ env.ARTIFACT_DIR }}/docker-images.txt
+            ${{ env.ARTIFACT_DIR }}/docker-ps.txt
+            ${{ env.ARTIFACT_DIR }}/catalog-records.json
+            ${{ env.ARTIFACT_DIR }}/catalog-browser.png
+            ${{ env.ARTIFACT_DIR }}/*-error.txt
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Write deployment summary
+        if: always()
+        working-directory: .
+        env:
+          CONFIGURE_STATUS: ${{ steps.configure.outcome }}
+          DEPLOY_STATUS: ${{ steps.deploy.outcome }}
+          TEST_STATUS: ${{ steps.verify.outcome }}
+          DIAGNOSTICS_STATUS: ${{ steps.diagnostics.outcome }}
+          ARTIFACT_STATUS: ${{ steps.artifact.outcome }}
+        run: |
+          $report = Join-Path $env:ARTIFACT_DIR 'test-report.md'
+          if (Test-Path -LiteralPath $report) {
+            Get-Content -LiteralPath $report -Encoding UTF8 | Out-File $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
+          } else {
+            '## Romanov Catalog Deployment' | Out-File $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
+          }
+          @(
+            '',
+            '| Step | Result |',
+            '| --- | --- |',
+            "| Environment | $env:CONFIGURE_STATUS |",
+            "| Deployment | $env:DEPLOY_STATUS |",
+            "| Tests | $env:TEST_STATUS |",
+            "| Diagnostics | $env:DIAGNOSTICS_STATUS |",
+            "| Artifact upload | $env:ARTIFACT_STATUS |"
+          ) | Out-File $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append

@@ -1,0 +1,62 @@
+name: romanov-practice03
+
+services:
+  app:
+    image: romanov-catalog-app:practice03
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    ports:
+      - "127.0.0.1:${APP_PORT:?Set APP_PORT in .env}:8080"
+    environment:
+      HTTP_PORT: "8080"
+      STATIC_DIR: /app/public
+      DB_HOST: ${DB_HOST:?Set DB_HOST in .env}
+      DB_PORT: ${DB_PORT:?Set DB_PORT in .env}
+      DB_USER: ${DB_USER:?Set DB_USER in .env}
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      DB_NAME: ${DB_NAME:?Set DB_NAME in .env}
+    # Порядок создания сам по себе не гарантирует готовность базы.
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "/app/catalog", "--healthcheck"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+    networks:
+      - catalog_net
+
+  db:
+    image: postgres:16-alpine
+    command: ["postgres", "-p", "${DB_PORT:?Set DB_PORT in .env}"]
+    environment:
+      POSTGRES_USER: ${DB_USER:?Set DB_USER in .env}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      POSTGRES_DB: ${DB_NAME:?Set DB_NAME in .env}
+      PGHOST: ${DB_HOST:?Set DB_HOST in .env}
+      PGPORT: ${DB_PORT:?Set DB_PORT in .env}
+      PGUSER: ${DB_USER:?Set DB_USER in .env}
+      PGDATABASE: ${DB_NAME:?Set DB_NAME in .env}
+    # Без ports: PostgreSQL доступен приложению через сеть Compose.
+    volumes:
+      - catalog_data:/var/lib/postgresql/data
+      - ./init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "PGPASSWORD=\"$$POSTGRES_PASSWORD\" psql -w -XAt -v ON_ERROR_STOP=1 -c 'SELECT id FROM items LIMIT 1' > /dev/null"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+    restart: unless-stopped
+    networks:
+      - catalog_net
+
+volumes:
+  catalog_data:
+
+networks:
+  catalog_net:
+    driver: bridge

@@ -1,0 +1,10 @@
+.env
+.env.*
+.git
+.idea
+.vscode
+screenshots
+*.md
+*.zip
+scripts/
+practice03-artifacts/

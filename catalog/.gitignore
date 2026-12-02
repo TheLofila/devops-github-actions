@@ -1,0 +1,8 @@
+.env
+.env.*
+!.env.example
+.idea/
+.vscode/
+screenshots/
+*.exe
+practice03-artifacts/
