@@ -22,7 +22,6 @@ jobs:
         shell: powershell
         working-directory: catalog
     env:
-      ARTIFACT_DIR: ${{ runner.temp }}/romanov-deployment-${{ github.run_id }}-${{ github.run_attempt }}
       COMPOSE_PROJECT_NAME: romanov-practice03
     steps:
       - name: Checkout trusted branch
@@ -30,6 +29,11 @@ jobs:
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
         with:
           persist-credentials: false
+
+      - name: Set the deployment evidence directory
+        run: |
+          $directory = Join-Path $env:RUNNER_TEMP "romanov-deployment-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          "ARTIFACT_DIR=$directory" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
 
       - name: Generate deployment environment from GitHub Secrets
         id: configure
