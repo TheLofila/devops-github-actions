@@ -166,7 +166,35 @@ function diagnostics() {
   if (failed) throw new Error('Some Docker diagnostics could not be collected');
 }
 
+function summary() {
+  const results = [
+    ['Environment', 'CONFIGURE_STATUS'],
+    ['Deployment', 'DEPLOY_STATUS'],
+    ['Tests', 'TEST_STATUS'],
+    ['Diagnostics', 'DIAGNOSTICS_STATUS'],
+    ['Artifact upload', 'ARTIFACT_STATUS'],
+  ];
+  const heading = fs.existsSync(report) ? fs.readFileSync(report, 'utf8') : '# Romanov Catalog Deployment\n';
+  const lines = [heading, '', '| Step | Result |', '| --- | --- |',
+    ...results.map(([label, variable]) => `| ${label} | ${process.env[variable] || 'skipped'} |`)];
+  fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join('\n') + '\n', 'utf8');
+}
+
 async function main() {
+  if (mode === 'prepare') {
+    const directory = path.join(process.env.RUNNER_TEMP,
+      `romanov-deployment-${process.env.GITHUB_RUN_ID}-${process.env.GITHUB_RUN_ATTEMPT}`);
+    fs.appendFileSync(process.env.GITHUB_ENV, `ARTIFACT_DIR=${directory}\n`, 'utf8');
+    return;
+  }
+  if (mode === 'cleanup') {
+    fs.rmSync(envFile, { force: true });
+    return;
+  }
+  if (mode === 'summary') {
+    summary();
+    return;
+  }
   fs.mkdirSync(output, { recursive: true });
   if (mode === 'configure') configure();
   else if (mode === 'deploy') deploy();

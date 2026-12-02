@@ -19,7 +19,7 @@ jobs:
     timeout-minutes: 20
     defaults:
       run:
-        shell: powershell
+        shell: cmd
         working-directory: catalog
     env:
       COMPOSE_PROJECT_NAME: romanov-practice03
@@ -31,9 +31,7 @@ jobs:
           persist-credentials: false
 
       - name: Set the deployment evidence directory
-        run: |
-          $directory = Join-Path $env:RUNNER_TEMP "romanov-deployment-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
-          "ARTIFACT_DIR=$directory" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
+        run: node scripts/practice03.cjs prepare
 
       - name: Generate deployment environment from GitHub Secrets
         id: configure
@@ -61,10 +59,7 @@ jobs:
 
       - name: Remove the deployment environment file
         if: always() && steps.checkout.outcome == 'success'
-        run: |
-          if (Test-Path -LiteralPath .env) {
-            Remove-Item -LiteralPath .env -Force -ErrorAction Stop
-          }
+        run: node scripts/practice03.cjs cleanup
 
       - name: Publish deployment evidence
         id: artifact
@@ -86,28 +81,11 @@ jobs:
           retention-days: 30
 
       - name: Write deployment summary
-        if: always()
-        working-directory: .
+        if: always() && steps.checkout.outcome == 'success'
         env:
           CONFIGURE_STATUS: ${{ steps.configure.outcome }}
           DEPLOY_STATUS: ${{ steps.deploy.outcome }}
           TEST_STATUS: ${{ steps.verify.outcome }}
           DIAGNOSTICS_STATUS: ${{ steps.diagnostics.outcome }}
           ARTIFACT_STATUS: ${{ steps.artifact.outcome }}
-        run: |
-          $report = Join-Path $env:ARTIFACT_DIR 'test-report.md'
-          if (Test-Path -LiteralPath $report) {
-            Get-Content -LiteralPath $report -Encoding UTF8 | Out-File $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
-          } else {
-            '## Romanov Catalog Deployment' | Out-File $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
-          }
-          @(
-            '',
-            '| Step | Result |',
-            '| --- | --- |',
-            "| Environment | $env:CONFIGURE_STATUS |",
-            "| Deployment | $env:DEPLOY_STATUS |",
-            "| Tests | $env:TEST_STATUS |",
-            "| Diagnostics | $env:DIAGNOSTICS_STATUS |",
-            "| Artifact upload | $env:ARTIFACT_STATUS |"
-          ) | Out-File $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
+        run: node scripts/practice03.cjs summary
